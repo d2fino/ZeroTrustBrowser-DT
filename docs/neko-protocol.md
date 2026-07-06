@@ -55,8 +55,36 @@ session id, e.g. `-E13gw`), a flat top-level `token` (confirmed: not nested), a 
 object describing the caller's permissions, and a `state` object. `token` is an opaque
 random string (not JWT — no `.` segments, doesn't decode as base64/JSON).
 
-Logging in with the **admin** password returns the same shape but with
-`profile.is_admin: true` and `profile.can_see_inactive_cursors: true`.
+Logging in with the **admin** password: real response, captured verbatim from the live
+pod (password and token redacted/regenerated same as above):
+
+```json
+{
+  "id": "-jsmZV",
+  "token": "H-wDYpjH4fU8xXTv2nnDI8Qq9ybaynhPDHUQ173TEpkXCIdkW8FmRNrcabucxOJN",
+  "profile": {
+    "name": "",
+    "is_admin": true,
+    "can_login": true,
+    "can_connect": true,
+    "can_watch": true,
+    "can_host": true,
+    "can_share_media": true,
+    "can_access_clipboard": true,
+    "sends_inactive_cursor": true,
+    "can_see_inactive_cursors": true,
+    "plugins": null
+  },
+  "state": {
+    "is_connected": false,
+    "is_watching": false
+  }
+}
+```
+
+Confirmed: same shape as the user-password login, with `profile.is_admin: true` and
+`profile.can_see_inactive_cursors: true` (all other `profile` fields identical). No other
+differences observed in this response.
 
 Bad password:
 
@@ -238,9 +266,8 @@ actually switches on. All require the `{"event":..., "payload": {...}}` envelope
 (`payload` omitted only for events that take no arguments, e.g. `control/release`,
 `control/request`, `signal/restart`, `client/heartbeat`).
 
-Signaling (confirmed live above, except `signal/restart`/`signal/offer`/`signal/answer`
-which were confirmed by reading server source but not separately round-tripped in this
-probe):
+Signaling (confirmed live above, except `signal/restart`/`signal/answer` which were
+confirmed by reading server source but not separately round-tripped in this probe):
 - `signal/request` `{ video: {...PeerVideoRequest}, audio: {...PeerAudioRequest}, auto: bool }` -> triggers `signal/provide`
 - `signal/answer` `{ sdp }`
 - `signal/candidate` `{ candidate, sdpMid, sdpMLineIndex, usernameFragment }` (standard `RTCIceCandidateInit` shape)
