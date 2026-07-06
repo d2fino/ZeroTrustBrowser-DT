@@ -14,3 +14,15 @@ kind-down:
 kind-status:
 	kubectl --context kind-$(CLUSTER_NAME) get nodes -o wide
 	kubectl --context kind-$(CLUSTER_NAME) -n $(NAMESPACE) get pods -o wide
+
+.PHONY: deploy-neko-single neko-forward
+
+deploy-neko-single:
+	docker pull ghcr.io/m1k1o/neko/chromium:latest
+	kind load docker-image ghcr.io/m1k1o/neko/chromium:latest --name $(CLUSTER_NAME)
+	kubectl -n $(NAMESPACE) apply -f deploy/base/neko-credentials-secret.yaml
+	kubectl -n $(NAMESPACE) apply -f deploy/base/neko-pod.yaml
+	kubectl -n $(NAMESPACE) wait --for=condition=Ready pod/neko-single --timeout=120s
+
+neko-forward:
+	kubectl -n $(NAMESPACE) port-forward pod/neko-single 8080:8080
