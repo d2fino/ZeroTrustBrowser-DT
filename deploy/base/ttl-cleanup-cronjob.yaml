@@ -38,7 +38,8 @@ data:
     while IFS=$(printf '\t') read -r NAME CLAIMED_AT; do
       [ -z "$NAME" ] && continue
       [ -z "$CLAIMED_AT" ] && continue
-      CLAIMED_EPOCH=$(date -u -d "$CLAIMED_AT" +%s 2>/dev/null || echo 0)
+      # If claimed-at annotation is unparseable, skip the pod (safety: never delete on parse failure)
+      CLAIMED_EPOCH=$(date -u -d "$CLAIMED_AT" +%s 2>/dev/null) || { echo "skipping $NAME: unparseable claimed-at \"$CLAIMED_AT\""; continue; }
       AGE=$((NOW - CLAIMED_EPOCH))
       if [ "$AGE" -gt "$TTL_SECONDS" ]; then
         echo "deleting expired pod $NAME (age ${AGE}s > ttl ${TTL_SECONDS}s)"
