@@ -15,19 +15,27 @@ kind-status:
 	kubectl --context kind-$(CLUSTER_NAME) get nodes -o wide
 	kubectl --context kind-$(CLUSTER_NAME) -n $(NAMESPACE) get pods -o wide
 
-.PHONY: build-broker-image deploy-base
+.PHONY: build-broker-image deploy-kind deploy-prod
 
 build-broker-image:
 	docker build -t zerotrust-rbi/broker:dev broker/
 	kind load docker-image zerotrust-rbi/broker:dev --name $(CLUSTER_NAME)
 
-deploy-base: build-broker-image
+deploy-kind: build-broker-image
 	docker pull ghcr.io/m1k1o/neko/chromium:latest
 	kind load docker-image ghcr.io/m1k1o/neko/chromium:latest --name $(CLUSTER_NAME)
-	kubectl apply -k deploy/base/
+	kubectl apply -k deploy/overlays/kind/
 	kubectl -n $(NAMESPACE) rollout status deployment/broker --timeout=120s
 	kubectl -n $(NAMESPACE) rollout status deployment/neko-warm-pool --timeout=120s
 
+deploy-prod: build-broker-image
+	docker pull ghcr.io/m1k1o/neko/chromium:latest
+	kind load docker-image ghcr.io/m1k1o/neko/chromium:latest --name $(CLUSTER_NAME)
+	kubectl apply -k deploy/overlays/prod/
+	kubectl -n $(NAMESPACE) rollout status deployment/broker --timeout=120s
+	kubectl -n $(NAMESPACE) rollout status deployment/neko-warm-pool --timeout=180s
+
+# smoke assumes `make deploy-kind` has already been run against a local kind cluster.
 .PHONY: smoke
 
 smoke:

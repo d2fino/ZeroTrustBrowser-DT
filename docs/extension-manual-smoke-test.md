@@ -1,6 +1,6 @@
 # Manual smoke test: extension load + intercept + stream
 
-Prerequisites: `make kind-up && make deploy-base` running, `make build-extension` succeeded.
+Prerequisites: `make kind-up && make deploy-kind` running, `make build-extension` succeeded.
 
 1. In Chrome, open `chrome://extensions`, enable Developer Mode, click
    "Load unpacked", select `extension/dist/`.
