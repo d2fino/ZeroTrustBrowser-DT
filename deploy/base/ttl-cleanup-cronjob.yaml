@@ -1,0 +1,77 @@
+# deploy/base/ttl-cleanup-cronjob.yaml
+#
+# Image / approach notes (Task 21 hardening):
+# - Image: bitnamilegacy/kubectl:1.30.2 (Debian 12 "bookworm" based).
+#   `bitnami/kubectl:1.30` does NOT exist (Bitnami re-tagged its catalog;
+#   pinned non-`latest` tags now live under the `bitnamilegacy/*` org).
+#   Verified pullable: `docker pull bitnamilegacy/kubectl:1.30.2`.
+#   Verified `rancher/kubectl:v1.30.0` is a scratch/distroless image with
+#   ONLY the kubectl binary (no /bin/sh, no jq, no date) -- it cannot run
+#   this shell script, so it was rejected despite being small.
+# - jq: eliminated entirely. The script uses `kubectl -o jsonpath=` to emit
+#   `name<TAB>claimed-at` pairs directly, instead of piping JSON through jq.
+#   This was verified against live pods with NO `zerotrust-rbi/claimed-at`
+#   annotation set (nil annotations map): jsonpath returns an empty field
+#   and exits 0, whereas the equivalent `-o go-template=` with `index
+#   .metadata.annotations "..."` throws "index of untyped nil" and exits
+#   non-zero on those same pods. jsonpath is therefore the safer choice,
+#   and it also lets us drop the jq binary from the image requirement
+#   entirely (kept anyway by bitnamilegacy/kubectl, but no longer needed).
+# - date: the script uses `date -u -d "$CLAIMED_AT" +%s` (GNU coreutils
+#   `date -d`). Confirmed present and working in this image (Debian
+#   bookworm ships GNU coreutils), verified with
+#   `date -u -d '2026-07-07T10:00:00Z' +%s` inside the image.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ttl-cleanup-script
+  namespace: zerotrust-rbi
+data:
+  cleanup.sh: |
+    #!/bin/sh
+    set -eu
+    TTL_SECONDS="${SESSION_TTL_SECONDS:-1800}"
+    NOW=$(date -u +%s)
+
+    kubectl -n zerotrust-rbi get pods -l pool=claimed \
+      -o jsonpath='{range .items[*]}{.metadata.name}{"\t"}{.metadata.annotations.zerotrust-rbi/claimed-at}{"\n"}{end}' | \
+    while IFS=$(printf '\t') read -r NAME CLAIMED_AT; do
+      [ -z "$NAME" ] && continue
+      [ -z "$CLAIMED_AT" ] && continue
+      # If claimed-at annotation is unparseable, skip the pod (safety: never delete on parse failure)
+      CLAIMED_EPOCH=$(date -u -d "$CLAIMED_AT" +%s 2>/dev/null) || { echo "skipping $NAME: unparseable claimed-at \"$CLAIMED_AT\""; continue; }
+      AGE=$((NOW - CLAIMED_EPOCH))
+      if [ "$AGE" -gt "$TTL_SECONDS" ]; then
+        echo "deleting expired pod $NAME (age ${AGE}s > ttl ${TTL_SECONDS}s)"
+        kubectl -n zerotrust-rbi delete pod "$NAME" --ignore-not-found
+      fi
+    done
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: ttl-cleanup
+  namespace: zerotrust-rbi
+spec:
+  schedule: "*/5 * * * *"
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          serviceAccountName: ttl-cleanup
+          restartPolicy: OnFailure
+          containers:
+            - name: cleanup
+              image: bitnamilegacy/kubectl:1.30.2
+              command: ["/bin/sh", "/scripts/cleanup.sh"]
+              env:
+                - name: SESSION_TTL_SECONDS
+                  value: "1800"
+              volumeMounts:
+                - name: script
+                  mountPath: /scripts
+          volumes:
+            - name: script
+              configMap:
+                name: ttl-cleanup-script
+                defaultMode: 0555

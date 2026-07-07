@@ -1,0 +1,22 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: zerotrust-rbi
+resources:
+  - neko-credentials-secret.yaml
+  - neko-warm-pool-deployment.yaml
+  - broker-serviceaccount.yaml
+  - broker-rbac.yaml
+  - broker-deployment.yaml
+  - broker-service.yaml
+  - forward-proxy-deployment.yaml
+  - forward-proxy-service.yaml
+  - networkpolicy-neko.yaml
+  - ttl-cleanup-serviceaccount.yaml
+  - ttl-cleanup-rbac.yaml
+  - ttl-cleanup-cronjob.yaml
+  - broker-ingress.yaml
+  - turn-service.yaml
+secretGenerator:
+  - name: broker-signing-key
+    literals:
+      - key=dev-signing-key-REPLACE-IN-PROD

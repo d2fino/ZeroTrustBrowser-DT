@@ -1,0 +1,49 @@
+# deploy/overlays/kind/kustomization.yaml
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+  - neko-supervisord-configmap.yaml
+  - neko-chromium-configmap.yaml
+patches:
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: neko-warm-pool
+      spec:
+        template:
+          spec:
+            securityContext:
+              runAsNonRoot: true
+              runAsUser: 1000
+              seccompProfile:
+                type: RuntimeDefault
+            containers:
+              - name: neko
+                securityContext:
+                  readOnlyRootFilesystem: true
+                  allowPrivilegeEscalation: false
+                  capabilities:
+                    drop: ["ALL"]
+                volumeMounts:
+                  - name: profile
+                    mountPath: /home/neko
+                  - name: tmp
+                    mountPath: /tmp
+            volumes:
+              - name: profile
+                emptyDir: {}
+              - name: tmp
+                emptyDir: {}
+    target:
+      kind: Deployment
+      name: neko-warm-pool
+  # ADDITION BEYOND THE BRIEF: fixes CrashLoopBackOff caused by the patch
+  # above alone (supervisord user=root / socket chown / missing writable
+  # paths under readOnlyRootFilesystem). See neko-hardening-patch-extra.yaml
+  # and task-20-report.md for the full investigation and justification.
+  - path: neko-hardening-patch-extra.yaml
+    target:
+      kind: Deployment
+      name: neko-warm-pool

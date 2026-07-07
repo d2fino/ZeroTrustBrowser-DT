@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: forward-proxy
+  namespace: zerotrust-rbi
+spec:
+  selector: {app: forward-proxy}
+  ports:
+    - port: 8888
+      targetPort: 8888

@@ -1,0 +1,66 @@
+# deploy/overlays/kind/neko-hardening-patch-extra.yaml
+#
+# ADDITION BEYOND THE BRIEF: without this, the brief's literal hardening patch
+# (runAsNonRoot/runAsUser:1000/readOnlyRootFilesystem/emptyDir for /home/neko
+# and /tmp only) leaves the neko-warm-pool pods in CrashLoopBackOff. Verified
+# live on this cluster before adding this patch. Root causes and fixes:
+#
+#   1. supervisord (the container's PID 1) is baked in with `user=root` and
+#      `chown=root:neko` on its control socket. Neither works when the whole
+#      container is forced to run as uid 1000 with no root available at all.
+#      Fix: mount a corrected supervisord.conf from the neko-supervisord-conf
+#      ConfigMap (see neko-supervisord-configmap.yaml) over the image's
+#      built-in /etc/neko/supervisord.conf.
+#   2. Every supervisord child program (x-server, pulseaudio, neko, chromium,
+#      openbox) writes its stdout log to /var/log/neko/*.log and the control
+#      socket lives at /var/run/supervisor.sock -- both paths are on the
+#      read-only rootfs and are not covered by the brief's /home/neko and
+#      /tmp mounts, so they fail with EROFS/EACCES. Fix: add "run" and
+#      "varlog" emptyDir volumes mounted at /var/run and /var/log/neko.
+#   3. emptyDir volumes are created root-owned by default, which uid 1000
+#      cannot write into even with the extra mounts. Fix: set fsGroup: 1000
+#      on the pod securityContext so Kubernetes makes emptyDir volumes
+#      group-writable by the container's runtime group.
+#
+# (/dev/shm was investigated and found NOT to be a gap: the image's baked-in
+# chromium.conf already launches Chromium with --disable-dev-shm-usage, so no
+# extra /dev/shm mount is required.)
+#
+# TASK 25 ADDITION: also mounts the neko-chromium-conf ConfigMap (see
+# neko-chromium-configmap.yaml) over /etc/neko/supervisord/chromium.conf so
+# chromium starts with --remote-debugging-port=9223 (localhost only) and
+# --remote-allow-origins=*, enabling the broker to drive navigation via
+# pods/exec (see broker/internal/browser/navigator.go).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: neko-warm-pool
+spec:
+  template:
+    spec:
+      securityContext:
+        fsGroup: 1000
+      containers:
+        - name: neko
+          volumeMounts:
+            - name: supervisord-conf
+              mountPath: /etc/neko/supervisord.conf
+              subPath: supervisord.conf
+            - name: chromium-conf
+              mountPath: /etc/neko/supervisord/chromium.conf
+              subPath: chromium.conf
+            - name: run
+              mountPath: /var/run
+            - name: varlog
+              mountPath: /var/log/neko
+      volumes:
+        - name: supervisord-conf
+          configMap:
+            name: neko-supervisord-conf
+        - name: chromium-conf
+          configMap:
+            name: neko-chromium-conf
+        - name: run
+          emptyDir: {}
+        - name: varlog
+          emptyDir: {}

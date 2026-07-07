@@ -1,0 +1,12 @@
+# broker/Dockerfile
+FROM golang:1.26 AS build
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+RUN CGO_ENABLED=0 GOOS=linux go build -o /out/broker ./cmd/broker
+
+FROM gcr.io/distroless/static:nonroot
+COPY --from=build /out/broker /broker
+USER 65532:65532
+ENTRYPOINT ["/broker"]

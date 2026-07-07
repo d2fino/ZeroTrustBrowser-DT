@@ -1,0 +1,30 @@
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: broker-pod-claimer
+  namespace: zerotrust-rbi
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["list", "get", "watch", "patch", "delete"]
+  - apiGroups: [""]
+    resources: ["pods/exec"]
+    verbs: ["create"]
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames: ["neko-credentials"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: broker-pod-claimer-binding
+  namespace: zerotrust-rbi
+subjects:
+  - kind: ServiceAccount
+    name: broker
+    namespace: zerotrust-rbi
+roleRef:
+  kind: Role
+  name: broker-pod-claimer
+  apiGroup: rbac.authorization.k8s.io
