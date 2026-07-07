@@ -1,0 +1,22 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: forward-proxy
+  namespace: zerotrust-rbi
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: forward-proxy}
+  template:
+    metadata:
+      labels: {app: forward-proxy}
+    spec:
+      containers:
+        - name: tinyproxy
+          image: monokal/tinyproxy:latest
+          args: ["ANY"]
+          ports:
+            - containerPort: 8888
+          resources:
+            requests: {cpu: "50m", memory: "64Mi"}
+            limits: {cpu: "250m", memory: "128Mi"}

@@ -1,0 +1,41 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: neko-isolation
+  namespace: zerotrust-rbi
+spec:
+  podSelector:
+    matchLabels: {app: neko}
+  policyTypes: ["Ingress", "Egress"]
+
+  ingress:
+    # Only the broker may reach neko pods (for the /api/login + /api/ws relay).
+    - from:
+        - podSelector:
+            matchLabels: {app: broker}
+      ports:
+        - port: 8080
+          protocol: TCP
+
+  egress:
+    # DNS resolution.
+    - to:
+        - namespaceSelector: {}
+          podSelector:
+            matchLabels: {k8s-app: kube-dns}
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+    # All internet-bound traffic must go through the forward proxy — no
+    # direct egress to the internet, and this rule is scoped to the proxy
+    # pod specifically (not a CIDR), so pod-to-pod traffic to any other
+    # session's neko pod is denied by omission (default-deny egress applies
+    # to everything not explicitly listed here).
+    - to:
+        - podSelector:
+            matchLabels: {app: forward-proxy}
+      ports:
+        - port: 8888
+          protocol: TCP

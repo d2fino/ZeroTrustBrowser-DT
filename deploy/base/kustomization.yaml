@@ -8,6 +8,9 @@ resources:
   - broker-rbac.yaml
   - broker-deployment.yaml
   - broker-service.yaml
+  - forward-proxy-deployment.yaml
+  - forward-proxy-service.yaml
+  - networkpolicy-neko.yaml
 secretGenerator:
   - name: broker-signing-key
     literals:
