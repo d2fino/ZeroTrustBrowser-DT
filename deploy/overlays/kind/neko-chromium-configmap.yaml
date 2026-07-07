@@ -5,8 +5,9 @@
 # --remote-debugging-port, so there is no way for the broker to drive it to
 # the user's target URL. This ConfigMap reproduces the image's built-in
 # /etc/neko/supervisord/chromium.conf verbatim (both the chromium and
-# openbox program stanzas), adding only two flags to the chromium command:
-# --remote-debugging-port=9223 and --remote-allow-origins=*.
+# openbox program stanzas), adding three flags to the chromium command:
+# --remote-debugging-port=9223, --remote-allow-origins=*, and
+# --proxy-server pointing at the in-cluster forward-proxy.
 #
 # Chromium 146 refuses --remote-debugging-address=0.0.0.0 (binds 127.0.0.1
 # regardless, confirmed live via /proc/net/tcp), so CDP is deliberately left
@@ -14,6 +15,11 @@
 # broker instead execs a localhost curl inside the pod (see
 # broker/internal/browser/navigator.go) via the Kubernetes pods/exec
 # subresource to trigger navigation, so CDP never leaves the pod.
+#
+# --proxy-server: the neko NetworkPolicy (deploy/base/networkpolicy-neko.yaml)
+# denies all egress except DNS and the forward-proxy pod on :8888, so
+# chromium must be told to route all traffic through that proxy or its
+# (denied) direct egress attempts just time out.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -38,6 +44,7 @@ data:
       --disable-dev-shm-usage
       --remote-debugging-port=9223
       --remote-allow-origins=*
+      --proxy-server=http://forward-proxy.zerotrust-rbi.svc.cluster.local:8888
     stopsignal=INT
     autorestart=true
     priority=800

@@ -17,6 +17,10 @@ interface NekoMessage {
 export class NekoClient {
   private pc: RTCPeerConnection | null = null;
   private videoEl: HTMLVideoElement | null = null;
+  // Last-known pointer position, tracked from `move` input events so
+  // buttonpress/keypress can embed ControlPos (x,y) per docs/neko-protocol.md.
+  private lastX = 0;
+  private lastY = 0;
 
   constructor(private transport: Transport) {}
 
@@ -41,6 +45,11 @@ export class NekoClient {
             payload: { video: {}, audio: {}, auto: true },
           })
         );
+        // The server has settings.implicit_hosting: false, so a client must
+        // send control/request (no payload) once to become the control host
+        // before any control/* input event (move/buttonpress/keypress) has
+        // any effect. Send it alongside signal/request, on the same trigger.
+        this.transport.send(JSON.stringify({ event: "control/request" }));
         return;
       case "signal/provide":
         await this.handleOffer(msg.payload as { sdp: string; iceservers: RTCIceServer[] });
@@ -84,18 +93,30 @@ export class NekoClient {
   sendInput(event: InputEvent): void {
     switch (event.type) {
       case "move":
+        this.lastX = event.x;
+        this.lastY = event.y;
         this.transport.send(
           JSON.stringify({ event: "control/move", payload: { x: event.x, y: event.y } })
         );
         return;
       case "buttonpress":
+        // control/buttonpress requires ControlPos (x,y) embedded in the
+        // payload alongside the button code — use the last-known pointer
+        // position tracked from `move` events (defaults to 0,0).
         this.transport.send(
-          JSON.stringify({ event: "control/buttonpress", payload: { code: event.code } })
+          JSON.stringify({
+            event: "control/buttonpress",
+            payload: { x: this.lastX, y: this.lastY, code: event.code },
+          })
         );
         return;
       case "keypress":
+        // control/keypress likewise requires ControlPos (x,y) alongside keysym.
         this.transport.send(
-          JSON.stringify({ event: "control/keypress", payload: { keysym: event.keysym } })
+          JSON.stringify({
+            event: "control/keypress",
+            payload: { x: this.lastX, y: this.lastY, keysym: event.keysym },
+          })
         );
         return;
     }

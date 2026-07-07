@@ -74,4 +74,4 @@ spec:
             - name: script
               configMap:
                 name: ttl-cleanup-script
-                defaultMode: 0o555
+                defaultMode: 0555

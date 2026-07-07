@@ -73,3 +73,33 @@ boundary of local dev, not a gap in the broker/extension/deploy code.
 See `docs/extension-manual-smoke-test.md` for how far manual verification
 can go locally (session creation, pod claiming, and the client page
 reaching the signaling relay) without a real TURN deployment.
+
+**Egress**: the isolated browser can reach the internet ONLY through the
+in-cluster `forward-proxy` — the neko `NetworkPolicy` (`deploy/base/networkpolicy-neko.yaml`)
+default-denies all pod egress except DNS and the `forward-proxy` pod on
+`:8888`, and chromium is configured (`--proxy-server=...`, both
+`deploy/overlays/kind/neko-chromium-configmap.yaml` and
+`deploy/overlays/prod/neko-chromium-configmap.yaml`) to route all traffic
+through it accordingly. In local kind (and in this development sandbox),
+pod internet egress is *further* blocked by the surrounding network, so
+pages will not actually load locally even though navigation is correctly
+issued by the broker — this is an environment boundary, not a gap in the
+NetworkPolicy/chromium wiring. A real production deployment needs the
+`forward-proxy` (or a real filtering/allowlisting proxy) to have working
+upstream internet egress for pages to actually load.
+
+### Known follow-ups (not blocking this milestone)
+
+- Sessions are not yet scoped per-user: any authenticated caller can
+  GET/DELETE/relay any session by its id. Session ids are unguessable
+  UUIDv4s, which mitigates casual enumeration, but this is not the same as
+  per-user authorization and should be added before multi-tenant use.
+- The extension's `web_accessible_resources` currently matches `<all_urls>`
+  rather than being scoped to the specific origins that need to reach the
+  bundled client page.
+- The signaling relay's WebSocket `CheckOrigin` accepts any origin; this is
+  mitigated by JWT auth on the relay, but should be tightened to a known
+  origin allowlist.
+
+These are documented as intentional, tracked follow-ups rather than
+oversights.

@@ -7,11 +7,17 @@ async function render() {
   app.innerHTML = `
     <h1>Isolation Policy</h1>
     <p>One domain per line. Subdomains are matched automatically.</p>
-    <textarea id="domains" rows="10" cols="50">${policy.domains.join("\n")}</textarea>
+    <textarea id="domains" rows="10" cols="50"></textarea>
     <br />
     <button id="save">Save</button>
     <span id="status"></span>
   `;
+
+  // Set via .value (not interpolated into the innerHTML template above) so a
+  // stored domain value can never be parsed as HTML/break out of the
+  // textarea (stored-self-XSS).
+  const domainsEl = document.getElementById("domains") as HTMLTextAreaElement;
+  domainsEl.value = policy.domains.join("\n");
 
   document.getElementById("save")!.addEventListener("click", async () => {
     const textarea = document.getElementById("domains") as HTMLTextAreaElement;
