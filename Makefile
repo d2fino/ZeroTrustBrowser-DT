@@ -33,3 +33,8 @@ deploy-base: build-broker-image
 smoke:
 	chmod +x scripts/smoke.sh
 	./scripts/smoke.sh
+
+.PHONY: build-extension
+
+build-extension:
+	cd extension && npm install && npm run build
