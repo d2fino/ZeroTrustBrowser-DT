@@ -1,0 +1,38 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: neko-warm-pool
+  namespace: zerotrust-rbi
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: neko
+      pool: warm
+  template:
+    metadata:
+      labels:
+        app: neko
+        pool: warm
+    spec:
+      containers:
+        - name: neko
+          image: ghcr.io/m1k1o/neko/chromium:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+              name: http
+          env:
+            - name: NEKO_MEMBER_PROVIDER
+              value: "multiuser"
+            - name: NEKO_MEMBER_MULTIUSER_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: neko-credentials, key: admin-password}
+            - name: NEKO_MEMBER_MULTIUSER_USER_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: neko-credentials, key: user-password}
+            - name: NEKO_DESKTOP_SCREEN
+              value: "1920x1080@30"
+          resources:
+            requests: {cpu: "500m", memory: "1Gi"}
+            limits: {cpu: "2", memory: "2Gi"}

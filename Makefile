@@ -26,3 +26,16 @@ deploy-neko-single:
 
 neko-forward:
 	kubectl -n $(NAMESPACE) port-forward pod/neko-single 8080:8080
+
+.PHONY: build-broker-image deploy-base
+
+build-broker-image:
+	docker build -t zerotrust-rbi/broker:dev broker/
+	kind load docker-image zerotrust-rbi/broker:dev --name $(CLUSTER_NAME)
+
+deploy-base: build-broker-image
+	docker pull ghcr.io/m1k1o/neko/chromium:latest
+	kind load docker-image ghcr.io/m1k1o/neko/chromium:latest --name $(CLUSTER_NAME)
+	kubectl apply -k deploy/base/
+	kubectl -n $(NAMESPACE) rollout status deployment/broker --timeout=120s
+	kubectl -n $(NAMESPACE) rollout status deployment/neko-warm-pool --timeout=120s

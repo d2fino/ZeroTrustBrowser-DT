@@ -1,0 +1,31 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: broker
+  namespace: zerotrust-rbi
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: broker}
+  template:
+    metadata:
+      labels: {app: broker}
+    spec:
+      serviceAccountName: broker
+      containers:
+        - name: broker
+          image: zerotrust-rbi/broker:dev
+          ports:
+            - containerPort: 8090
+              name: http
+          env:
+            - name: JWT_SIGNING_KEY
+              valueFrom:
+                secretKeyRef: {name: broker-signing-key, key: key}
+            - name: NAMESPACE
+              value: "zerotrust-rbi"
+            - name: SESSION_TTL_SECONDS
+              value: "1800"
+          resources:
+            requests: {cpu: "100m", memory: "128Mi"}
+            limits: {cpu: "500m", memory: "256Mi"}
