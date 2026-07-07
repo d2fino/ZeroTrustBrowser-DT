@@ -8,6 +8,7 @@ await build({
   entryPoints: {
     background: "src/background/index.ts",
     client: "src/client/index.ts",
+    options: "src/options/index.ts",
   },
   bundle: true,
   outdir: "dist",
