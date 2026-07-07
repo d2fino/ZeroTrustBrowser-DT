@@ -34,3 +34,9 @@ export async function getOrRefreshToken(
 
   return body.token;
 }
+
+export async function clearToken(): Promise<void> {
+  await new Promise<void>((resolve) => {
+    chrome.storage.session.remove([STORAGE_KEY], resolve);
+  });
+}

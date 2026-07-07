@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { getOrRefreshToken } from "./jwt";
+import { getOrRefreshToken, clearToken } from "./jwt";
 
 describe("getOrRefreshToken", () => {
   beforeEach(() => {
@@ -14,6 +14,10 @@ describe("getOrRefreshToken", () => {
           },
           set(items: Record<string, unknown>, cb: () => void) {
             Object.assign(sessionData, items);
+            cb();
+          },
+          remove(keys: string[], cb: () => void) {
+            for (const k of keys) delete sessionData[k];
             cb();
           },
         },
@@ -40,5 +44,17 @@ describe("getOrRefreshToken", () => {
     const token = await getOrRefreshToken("http://broker.local", "user-123");
     expect(token).toBe("fresh-token");
     expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("fetches a new token after clearToken() clears the cache", async () => {
+    await getOrRefreshToken("http://broker.local", "user-123");
+    (fetch as any).mockClear();
+    await clearToken();
+    const token = await getOrRefreshToken("http://broker.local", "user-123");
+    expect(token).toBe("fresh-token");
+    expect(fetch).toHaveBeenCalledWith(
+      "http://broker.local/auth/login",
+      expect.objectContaining({ method: "POST" })
+    );
   });
 });

@@ -1,7 +1,14 @@
-import { getOrRefreshToken } from "../shared/jwt";
+import { getOrRefreshToken, clearToken } from "../shared/jwt";
 import { NekoClient } from "./neko-client";
 
 const BROKER_BASE_URL = "http://localhost:8090"; // overridden per-environment at build time in a later hardening pass
+
+async function createSession(token: string): Promise<Response> {
+  return fetch(`${BROKER_BASE_URL}/sessions`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
 
 async function main() {
   const params = new URLSearchParams(window.location.search);
@@ -15,10 +22,14 @@ async function main() {
 
   const token = await getOrRefreshToken(BROKER_BASE_URL, "extension-user");
 
-  const sessionResp = await fetch(`${BROKER_BASE_URL}/sessions`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${token}` },
-  });
+  let sessionResp = await createSession(token);
+  if (sessionResp.status === 401) {
+    // The cached token may have expired since it was last used; clear it and
+    // retry once with a freshly issued token before giving up.
+    await clearToken();
+    const freshToken = await getOrRefreshToken(BROKER_BASE_URL, "extension-user");
+    sessionResp = await createSession(freshToken);
+  }
   if (!sessionResp.ok) {
     document.body.innerHTML = `<p>Failed to start isolated session (status ${sessionResp.status}).</p>`;
     return;
