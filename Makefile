@@ -27,3 +27,9 @@ deploy-base: build-broker-image
 	kubectl apply -k deploy/base/
 	kubectl -n $(NAMESPACE) rollout status deployment/broker --timeout=120s
 	kubectl -n $(NAMESPACE) rollout status deployment/neko-warm-pool --timeout=120s
+
+.PHONY: smoke
+
+smoke:
+	chmod +x scripts/smoke.sh
+	./scripts/smoke.sh
