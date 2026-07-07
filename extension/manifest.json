@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "Zero-Trust Remote Browser Isolation",
+  "version": "0.1.0",
+  "description": "Redirects navigations to isolated remote browser sessions per policy.",
+  "permissions": ["declarativeNetRequest", "webNavigation", "storage"],
+  "host_permissions": ["<all_urls>"],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "options_page": "options.html",
+  "web_accessible_resources": [
+    {
+      "resources": ["client.html", "client.js"],
+      "matches": ["<all_urls>"]
+    }
+  ]
+}
