@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"time"
 
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -59,6 +60,9 @@ func (p *PodClaimer) Claim(ctx context.Context, sessionID string) (*corev1.Pod, 
 				"labels": map[string]string{
 					"pool":    "claimed",
 					"session": sessionID,
+				},
+				"annotations": map[string]string{
+					"zerotrust-rbi/claimed-at": time.Now().UTC().Format(time.RFC3339),
 				},
 			},
 		})

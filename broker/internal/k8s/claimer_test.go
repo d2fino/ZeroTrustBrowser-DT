@@ -43,6 +43,19 @@ func TestClaim_FlipsLabelsAndDetachesOwner(t *testing.T) {
 	}
 }
 
+func TestClaim_StampsClaimedAtAnnotation(t *testing.T) {
+	client := fake.NewSimpleClientset(warmPod("neko-warm-1"))
+	claimer := NewPodClaimer(client, "zerotrust-rbi", "app=neko,pool=warm")
+
+	pod, err := claimer.Claim(context.Background(), "session-abc")
+	if err != nil {
+		t.Fatalf("Claim() error = %v", err)
+	}
+	if _, ok := pod.Annotations["zerotrust-rbi/claimed-at"]; !ok {
+		t.Error("expected zerotrust-rbi/claimed-at annotation to be set")
+	}
+}
+
 func TestClaim_NoWarmPods(t *testing.T) {
 	client := fake.NewSimpleClientset()
 	claimer := NewPodClaimer(client, "zerotrust-rbi", "app=neko,pool=warm")

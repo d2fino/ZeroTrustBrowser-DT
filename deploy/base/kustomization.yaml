@@ -11,6 +11,9 @@ resources:
   - forward-proxy-deployment.yaml
   - forward-proxy-service.yaml
   - networkpolicy-neko.yaml
+  - ttl-cleanup-serviceaccount.yaml
+  - ttl-cleanup-rbac.yaml
+  - ttl-cleanup-cronjob.yaml
 secretGenerator:
   - name: broker-signing-key
     literals:
