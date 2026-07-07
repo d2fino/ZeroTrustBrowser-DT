@@ -14,6 +14,8 @@ resources:
   - ttl-cleanup-serviceaccount.yaml
   - ttl-cleanup-rbac.yaml
   - ttl-cleanup-cronjob.yaml
+  - broker-ingress.yaml
+  - turn-service.yaml
 secretGenerator:
   - name: broker-signing-key
     literals:
