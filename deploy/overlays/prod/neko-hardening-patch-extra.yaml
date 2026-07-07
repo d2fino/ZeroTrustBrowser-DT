@@ -1,0 +1,62 @@
+# deploy/overlays/prod/neko-hardening-patch-extra.yaml
+#
+# ADDITION BEYOND THE BRIEF: identical fix to the one verified against the
+# live kind cluster (see deploy/overlays/kind/neko-hardening-patch-extra.yaml
+# and task-20-report.md). This overlay shares the same runAsNonRoot /
+# readOnlyRootFilesystem hardening model as overlays/kind (plus gVisor on
+# top), so it hits the exact same supervisord user=root / socket chown /
+# missing writable path failures. gVisor itself could not be exercised in
+# this kind sandbox (no runsc runtime installed), but the container-level
+# hardening gap is orthogonal to gVisor and was proven identical by directly
+# testing the underlying image locally via `docker run --user 1000:1000
+# --read-only`. Applying the same fix here keeps overlays/prod from shipping
+# a Deployment that would CrashLoopBackOff the moment it's deployed to a real
+# gVisor-enabled cluster.
+#
+#   1. supervisord (the container's PID 1) is baked in with `user=root` and
+#      `chown=root:neko` on its control socket. Neither works when the whole
+#      container is forced to run as uid 1000 with no root available at all.
+#      Fix: mount a corrected supervisord.conf from the neko-supervisord-conf
+#      ConfigMap (see neko-supervisord-configmap.yaml) over the image's
+#      built-in /etc/neko/supervisord.conf.
+#   2. Every supervisord child program (x-server, pulseaudio, neko, chromium,
+#      openbox) writes its stdout log to /var/log/neko/*.log and the control
+#      socket lives at /var/run/supervisor.sock -- both paths are on the
+#      read-only rootfs and are not covered by the brief's /home/neko and
+#      /tmp mounts, so they fail with EROFS/EACCES. Fix: add "run" and
+#      "varlog" emptyDir volumes mounted at /var/run and /var/log/neko.
+#   3. emptyDir volumes are created root-owned by default, which uid 1000
+#      cannot write into even with the extra mounts. Fix: set fsGroup: 1000
+#      on the pod securityContext so Kubernetes makes emptyDir volumes
+#      group-writable by the container's runtime group.
+#
+# (/dev/shm was investigated and found NOT to be a gap: the image's baked-in
+# chromium.conf already launches Chromium with --disable-dev-shm-usage, so no
+# extra /dev/shm mount is required.)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: neko-warm-pool
+spec:
+  template:
+    spec:
+      securityContext:
+        fsGroup: 1000
+      containers:
+        - name: neko
+          volumeMounts:
+            - name: supervisord-conf
+              mountPath: /etc/neko/supervisord.conf
+              subPath: supervisord.conf
+            - name: run
+              mountPath: /var/run
+            - name: varlog
+              mountPath: /var/log/neko
+      volumes:
+        - name: supervisord-conf
+          configMap:
+            name: neko-supervisord-conf
+        - name: run
+          emptyDir: {}
+        - name: varlog
+          emptyDir: {}

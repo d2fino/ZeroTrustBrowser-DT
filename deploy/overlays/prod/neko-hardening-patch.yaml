@@ -1,0 +1,31 @@
+# deploy/overlays/prod/neko-hardening-patch.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: neko-warm-pool
+spec:
+  template:
+    spec:
+      runtimeClassName: gvisor
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: neko
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: profile
+              mountPath: /home/neko
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: profile
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
