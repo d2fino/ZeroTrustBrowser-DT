@@ -10,12 +10,13 @@ export function buildRedirectRule(
   ruleId: number
 ): chrome.declarativeNetRequest.Rule {
   const escaped = escapeRegex(domain);
+  const clientUrl = chrome.runtime.getURL("client.html");
   return {
     id: ruleId,
     priority: 1,
     action: {
       type: "redirect" as chrome.declarativeNetRequest.RuleActionType,
-      redirect: { regexSubstitution: "/client.html?target=\\0" },
+      redirect: { regexSubstitution: `${clientUrl}?target=\\0` },
     },
     condition: {
       regexFilter: `^https?://([a-z0-9-]+\\.)*${escaped}/`,

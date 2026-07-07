@@ -1,8 +1,16 @@
 // extension/src/background/rules.test.ts
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, beforeEach } from "vitest";
 import { buildRedirectRule } from "./rules";
 
 describe("buildRedirectRule", () => {
+  beforeEach(() => {
+    (globalThis as any).chrome = {
+      runtime: {
+        getURL: (path: string) => `chrome-extension://test-extension-id/${path}`,
+      },
+    };
+  });
+
   it("builds a DNR rule that redirects the matched domain to client.html with the target URL preserved", () => {
     const rule = buildRedirectRule("risky.example.com", 1);
 
@@ -12,7 +20,7 @@ describe("buildRedirectRule", () => {
       "^https?://([a-z0-9-]+\\.)*risky\\.example\\.com/"
     );
     expect(rule.action.redirect?.regexSubstitution).toBe(
-      "/client.html?target=\\0"
+      "chrome-extension://test-extension-id/client.html?target=\\0"
     );
     expect(rule.condition.resourceTypes).toEqual(["main_frame"]);
   });
