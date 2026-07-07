@@ -12,6 +12,7 @@ import (
 
 	"broker/internal/api"
 	"broker/internal/auth"
+	"broker/internal/browser"
 	"broker/internal/config"
 	"broker/internal/k8s"
 	"broker/internal/session"
@@ -38,7 +39,8 @@ func main() {
 	}
 
 	claimer := k8s.NewPodClaimer(client, cfg.Namespace, cfg.WarmLabelSelector)
-	mgr := session.NewManager(claimer, cfg.SessionTTL)
+	navigator := browser.NewPodExecNavigator(client, kubeCfg, cfg.Namespace, 9223)
+	mgr := session.NewManager(claimer, cfg.SessionTTL, navigator)
 	authr := auth.NewStubAuthenticator(cfg.JWTSigningKey, 15*time.Minute)
 	passwordReader := k8s.NewSecretPasswordReader(client, cfg.Namespace, "neko-credentials", "user-password")
 

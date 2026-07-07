@@ -8,6 +8,7 @@ type Session struct {
 	PodName     string
 	PodIP       string
 	UserSubject string
+	Target      string
 	CreatedAt   time.Time
 	ExpiresAt   time.Time
 }

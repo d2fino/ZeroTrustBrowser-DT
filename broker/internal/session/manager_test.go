@@ -25,13 +25,13 @@ func newTestManager(t *testing.T, ttl time.Duration) *Manager {
 	}
 	client := fake.NewSimpleClientset(pod)
 	claimer := k8s.NewPodClaimer(client, "zerotrust-rbi", "app=neko,pool=warm")
-	return NewManager(claimer, ttl)
+	return NewManager(claimer, ttl, nil)
 }
 
 func TestCreate_ClaimsPodAndSetsExpiry(t *testing.T) {
 	mgr := newTestManager(t, 30*time.Minute)
 
-	s, err := mgr.Create(context.Background(), "user-123")
+	s, err := mgr.Create(context.Background(), "user-123", "")
 	if err != nil {
 		t.Fatalf("Create() error = %v", err)
 	}
@@ -53,7 +53,7 @@ func TestCreate_ClaimsPodAndSetsExpiry(t *testing.T) {
 
 func TestDelete_ReleasesPodAndForgetsSession(t *testing.T) {
 	mgr := newTestManager(t, 30*time.Minute)
-	s, err := mgr.Create(context.Background(), "user-123")
+	s, err := mgr.Create(context.Background(), "user-123", "")
 	if err != nil {
 		t.Fatalf("Create() error = %v", err)
 	}
@@ -69,7 +69,7 @@ func TestDelete_ReleasesPodAndForgetsSession(t *testing.T) {
 
 func TestReaper_ExpiresSessionsPastTTL(t *testing.T) {
 	mgr := newTestManager(t, 10*time.Millisecond)
-	s, err := mgr.Create(context.Background(), "user-123")
+	s, err := mgr.Create(context.Background(), "user-123", "")
 	if err != nil {
 		t.Fatalf("Create() error = %v", err)
 	}

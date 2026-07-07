@@ -74,9 +74,9 @@ func TestRelay_ProxiesMessagesBothWays(t *testing.T) {
 	}
 	client := fake.NewSimpleClientset(pod)
 	claimer := k8s.NewPodClaimer(client, "zerotrust-rbi", "app=neko,pool=warm")
-	mgr := session.NewManager(claimer, 30*time.Minute)
+	mgr := session.NewManager(claimer, 30*time.Minute, nil)
 
-	s, err := mgr.Create(nil, "user-123") //nolint:staticcheck // context not needed by fake claimer
+	s, err := mgr.Create(nil, "user-123", "") //nolint:staticcheck // context not needed by fake claimer
 	if err != nil {
 		t.Fatalf("Create() error = %v", err)
 	}
@@ -108,7 +108,7 @@ func TestRelay_ProxiesMessagesBothWays(t *testing.T) {
 }
 
 func TestRelay_UnknownSessionReturns404(t *testing.T) {
-	mgr := session.NewManager(nil, 30*time.Minute)
+	mgr := session.NewManager(nil, 30*time.Minute, nil)
 	r := chi.NewRouter()
 	r.Get("/ws/signal/{id}", RelayHandler(mgr, 8080, func() (string, error) { return "x", nil }))
 	relayServer := httptest.NewServer(r)

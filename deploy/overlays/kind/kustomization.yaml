@@ -4,6 +4,7 @@ kind: Kustomization
 resources:
   - ../../base
   - neko-supervisord-configmap.yaml
+  - neko-chromium-configmap.yaml
 patches:
   - patch: |-
       apiVersion: apps/v1

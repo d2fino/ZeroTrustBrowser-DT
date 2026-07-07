@@ -5,6 +5,7 @@ resources:
   - ../../base
   - gvisor-runtimeclass.yaml
   - neko-supervisord-configmap.yaml
+  - neko-chromium-configmap.yaml
 patches:
   - path: neko-hardening-patch.yaml
     target:

@@ -4,6 +4,7 @@ package api
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"time"
 
@@ -17,6 +18,7 @@ import (
 type sessionResponse struct {
 	ID        string    `json:"id"`
 	WSPath    string    `json:"wsPath"`
+	Target    string    `json:"target"`
 	ExpiresAt time.Time `json:"expiresAt"`
 }
 
@@ -24,6 +26,7 @@ func toResponse(s *session.Session) sessionResponse {
 	return sessionResponse{
 		ID:        s.ID,
 		WSPath:    "/ws/signal/" + s.ID,
+		Target:    s.Target,
 		ExpiresAt: s.ExpiresAt,
 	}
 }
@@ -32,7 +35,15 @@ func createSessionHandler(mgr *session.Manager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		claims, _ := r.Context().Value(auth.ClaimsContextKey).(*auth.Claims)
 
-		s, err := mgr.Create(r.Context(), claims.Subject)
+		var body struct {
+			Target string `json:"target"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil && err != io.EOF {
+			http.Error(w, "invalid request body", http.StatusBadRequest)
+			return
+		}
+
+		s, err := mgr.Create(r.Context(), claims.Subject, body.Target)
 		if err != nil {
 			if errors.Is(err, k8s.ErrNoWarmPods) {
 				http.Error(w, "no warm browser pods available, try again shortly", http.StatusServiceUnavailable)

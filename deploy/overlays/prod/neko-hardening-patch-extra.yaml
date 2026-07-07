@@ -33,6 +33,12 @@
 # (/dev/shm was investigated and found NOT to be a gap: the image's baked-in
 # chromium.conf already launches Chromium with --disable-dev-shm-usage, so no
 # extra /dev/shm mount is required.)
+#
+# TASK 25 ADDITION: also mounts the neko-chromium-conf ConfigMap (see
+# neko-chromium-configmap.yaml) over /etc/neko/supervisord/chromium.conf so
+# chromium starts with --remote-debugging-port=9223 (localhost only) and
+# --remote-allow-origins=*, enabling the broker to drive navigation via
+# pods/exec (see broker/internal/browser/navigator.go).
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -48,6 +54,9 @@ spec:
             - name: supervisord-conf
               mountPath: /etc/neko/supervisord.conf
               subPath: supervisord.conf
+            - name: chromium-conf
+              mountPath: /etc/neko/supervisord/chromium.conf
+              subPath: chromium.conf
             - name: run
               mountPath: /var/run
             - name: varlog
@@ -56,6 +65,9 @@ spec:
         - name: supervisord-conf
           configMap:
             name: neko-supervisord-conf
+        - name: chromium-conf
+          configMap:
+            name: neko-chromium-conf
         - name: run
           emptyDir: {}
         - name: varlog

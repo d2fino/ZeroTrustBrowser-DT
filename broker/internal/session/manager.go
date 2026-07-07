@@ -3,30 +3,34 @@ package session
 
 import (
 	"context"
+	"log"
 	"sync"
 	"time"
 
+	"broker/internal/browser"
 	"broker/internal/k8s"
 
 	"github.com/google/uuid"
 )
 
 type Manager struct {
-	mu      sync.RWMutex
-	byID    map[string]*Session
-	claimer *k8s.PodClaimer
-	ttl     time.Duration
+	mu        sync.RWMutex
+	byID      map[string]*Session
+	claimer   *k8s.PodClaimer
+	ttl       time.Duration
+	navigator browser.Navigator
 }
 
-func NewManager(claimer *k8s.PodClaimer, ttl time.Duration) *Manager {
+func NewManager(claimer *k8s.PodClaimer, ttl time.Duration, navigator browser.Navigator) *Manager {
 	return &Manager{
-		byID:    make(map[string]*Session),
-		claimer: claimer,
-		ttl:     ttl,
+		byID:      make(map[string]*Session),
+		claimer:   claimer,
+		ttl:       ttl,
+		navigator: navigator,
 	}
 }
 
-func (m *Manager) Create(ctx context.Context, userSubject string) (*Session, error) {
+func (m *Manager) Create(ctx context.Context, userSubject, target string) (*Session, error) {
 	id := uuid.NewString()
 
 	pod, err := m.claimer.Claim(ctx, id)
@@ -40,6 +44,7 @@ func (m *Manager) Create(ctx context.Context, userSubject string) (*Session, err
 		PodName:     pod.Name,
 		PodIP:       pod.Status.PodIP,
 		UserSubject: userSubject,
+		Target:      target,
 		CreatedAt:   now,
 		ExpiresAt:   now.Add(m.ttl),
 	}
@@ -47,6 +52,14 @@ func (m *Manager) Create(ctx context.Context, userSubject string) (*Session, err
 	m.mu.Lock()
 	m.byID[id] = s
 	m.mu.Unlock()
+
+	// Best-effort navigation: a blank browser is a degraded session, not a
+	// failed one, so we never fail Create because of a navigation error.
+	if target != "" && m.navigator != nil {
+		if err := m.navigator.Navigate(ctx, pod.Name, target); err != nil {
+			log.Printf("session: navigate pod %s (session %s) to %q failed: %v", pod.Name, id, target, err)
+		}
+	}
 
 	return s, nil
 }

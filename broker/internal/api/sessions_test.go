@@ -31,7 +31,7 @@ func newTestRouter(t *testing.T) (http.Handler, *auth.StubAuthenticator) {
 	}
 	client := fake.NewSimpleClientset(pod)
 	claimer := k8s.NewPodClaimer(client, "zerotrust-rbi", "app=neko,pool=warm")
-	mgr := session.NewManager(claimer, 30*time.Minute)
+	mgr := session.NewManager(claimer, 30*time.Minute, nil)
 	authr := auth.NewStubAuthenticator([]byte("test-key"), 0)
 
 	return NewRouter(mgr, authr, authr), authr
