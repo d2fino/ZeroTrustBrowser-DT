@@ -1,0 +1,38 @@
+# deploy/kind-config-vm.yaml
+#
+# kind cluster config for running the RBI backend on a native-Linux Ubuntu
+# 22.04 VM (see docs/ubuntu-vm-quickstart.md), with Chrome + the extension
+# running on a separate Mac pointed at the VM's IP.
+#
+# Same as deploy/kind-config.yaml (broker HTTP/HTTPS host-port mappings),
+# plus two VM-specific mappings so the VM host exposes the cluster to the
+# Mac over the network rather than just to localhost:
+#   - 30890/TCP -> 8090: broker REST API + WebSocket signaling relay
+#     (deploy/overlays/vm/broker-nodeport-patch.yaml sets the broker Service's
+#     nodePort to 30890, matching this mapping).
+#   - 30590/UDP -> 59000: neko's single WebRTC media UDP-mux port
+#     (deploy/overlays/vm/neko-media-service.yaml exposes the claimed pod's
+#     NEKO_WEBRTC_UDPMUX port via a NodePort at the same 30590/59000 pair).
+#
+# On real Linux (unlike Docker Desktop for Mac's userspace networking), these
+# host-port mappings forward correctly end-to-end, INCLUDING UDP — the exact
+# thing that was unreliable on the Mac and required routing media through
+# coturn over TCP instead (see deploy/base/coturn.yaml).
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: zerotrust-rbi
+nodes:
+  - role: control-plane
+    extraPortMappings:
+      - containerPort: 30080
+        hostPort: 8080
+        protocol: TCP
+      - containerPort: 30443
+        hostPort: 8443
+        protocol: TCP
+      - containerPort: 30890
+        hostPort: 8090
+        protocol: TCP
+      - containerPort: 30590
+        hostPort: 59000
+        protocol: UDP

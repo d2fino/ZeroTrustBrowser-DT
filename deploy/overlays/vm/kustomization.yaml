@@ -1,0 +1,84 @@
+# deploy/overlays/vm/kustomization.yaml
+#
+# Ubuntu 22.04 VM overlay: runs the RBI backend (broker + neko warm pool +
+# forward-proxy) in a kind cluster on a native-Linux VM, with Chrome + the
+# extension running on a separate Mac pointed at the VM's IP. See
+# docs/ubuntu-vm-quickstart.md for the full runbook.
+#
+# Same pod-level hardening as overlays/kind (non-root, readOnlyRootFilesystem,
+# seccomp RuntimeDefault, dropped caps, emptyDir profile/tmp/run/varlog
+# storage, corrected supervisord.conf + chromium.conf) -- deliberately NO
+# gVisor runtimeClass, same as overlays/kind and overlays/eks (this overlay
+# targets a plain kind cluster, no gVisor RuntimeClass installed).
+#
+# VM-specific difference from overlays/kind: WebRTC media does NOT go
+# through coturn. Because the VM is native Linux (real Docker bridge
+# networking, working UDP -- unlike Docker Desktop for Mac), neko streams
+# media directly over a single UDP-mux port (see neko-vm-media-patch.yaml).
+# coturn is still deployed (inherited harmlessly from ../../base, which
+# every overlay currently pulls in) but nothing here configures neko to use
+# it, and nothing in this overlay exposes it externally.
+#
+# Deploy-time placeholder that MUST be replaced before/at deploy (see
+# docs/ubuntu-vm-quickstart.md):
+#   - VM_PUBLIC_IP_PLACEHOLDER in neko-vm-media-patch.yaml -- the VM's
+#     LAN/public IP that the Mac will reach it on.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+  - neko-supervisord-configmap.yaml
+  - neko-chromium-configmap.yaml
+  - neko-media-service.yaml
+patches:
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: neko-warm-pool
+      spec:
+        template:
+          spec:
+            securityContext:
+              runAsNonRoot: true
+              runAsUser: 1000
+              seccompProfile:
+                type: RuntimeDefault
+            containers:
+              - name: neko
+                securityContext:
+                  readOnlyRootFilesystem: true
+                  allowPrivilegeEscalation: false
+                  capabilities:
+                    drop: ["ALL"]
+                volumeMounts:
+                  - name: profile
+                    mountPath: /home/neko
+                  - name: tmp
+                    mountPath: /tmp
+            volumes:
+              - name: profile
+                emptyDir: {}
+              - name: tmp
+                emptyDir: {}
+    target:
+      kind: Deployment
+      name: neko-warm-pool
+  # ADDITION BEYOND THE BRIEF (inherited from overlays/kind): fixes
+  # CrashLoopBackOff caused by the patch above alone (supervisord user=root /
+  # socket chown / missing writable paths under readOnlyRootFilesystem). See
+  # neko-hardening-patch-extra.yaml and task-20-report.md.
+  - path: neko-hardening-patch-extra.yaml
+    target:
+      kind: Deployment
+      name: neko-warm-pool
+  # VM-specific: direct-UDP media, overriding base's coturn iceservers.
+  - path: neko-vm-media-patch.yaml
+    target:
+      kind: Deployment
+      name: neko-warm-pool
+  # Broker reachable from the Mac at VM_IP:8090.
+  - path: broker-nodeport-patch.yaml
+    target:
+      kind: Service
+      name: broker

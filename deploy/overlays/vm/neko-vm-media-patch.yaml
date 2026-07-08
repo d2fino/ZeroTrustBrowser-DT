@@ -1,0 +1,73 @@
+# deploy/overlays/vm/neko-vm-media-patch.yaml
+#
+# Overrides base's coturn-relayed WebRTC media config
+# (deploy/base/neko-warm-pool-deployment.yaml's NEKO_WEBRTC_ICESERVERS_*)
+# with DIRECT media: neko streams WebRTC over a single UDP-mux port and
+# advertises a host candidate at the VM's own IP, no TURN relay involved.
+#
+# This is only possible because the VM is native Linux with a real Docker
+# bridge + working UDP NAT traversal -- the thing that does NOT work on
+# Docker Desktop for Mac (see deploy/base/coturn.yaml and
+# deploy/overlays/kind/ for why that path needs a TCP-relayed TURN server
+# instead). On native Linux, neko's own built-in UDP-mux is the simplest
+# correct answer, so coturn is not needed for media at all in this overlay.
+#
+#   NEKO_WEBRTC_UDPMUX=59000     - single UDP port neko listens on for all
+#                                  WebRTC media (matches the NodePort in
+#                                  neko-media-service.yaml and the kind
+#                                  extraPortMapping in
+#                                  ../../kind-config-vm.yaml: 30590->59000/UDP).
+#   NEKO_NAT1TO1=<VM_IP>         - the address neko advertises to the browser
+#                                  as its host ICE candidate. MUST be the IP
+#                                  the Mac can reach the VM on (LAN or public).
+#                                  VM_PUBLIC_IP_PLACEHOLDER is a literal
+#                                  placeholder -- kustomize has no way to know
+#                                  this ahead of time. Replace it at deploy
+#                                  time (see docs/ubuntu-vm-quickstart.md):
+#                                    sed -i "s/VM_PUBLIC_IP_PLACEHOLDER/<VM_IP>/" \
+#                                      deploy/overlays/vm/neko-vm-media-patch.yaml
+#                                  or, post-deploy:
+#                                    kubectl -n zerotrust-rbi set env \
+#                                      deployment/neko-warm-pool NEKO_NAT1TO1=<VM_IP>
+#                                  (the `set env` form triggers a rollout, so
+#                                  warm pods restart with the corrected value
+#                                  -- see the runbook for the tradeoffs).
+#   NEKO_WEBRTC_ICELITE=true     - neko acts as an ICE-Lite agent (the norm
+#                                  for a single-host-candidate direct-media
+#                                  setup like this one; the browser does the
+#                                  full ICE role).
+#   NEKO_WEBRTC_ICESERVERS_FRONTEND/BACKEND=[]  - blanked out so neko does
+#                                  NOT advertise or attempt to use the
+#                                  in-cluster coturn deployment for media.
+#                                  coturn is still deployed (inherited
+#                                  harmlessly from base) but nothing in this
+#                                  overlay points at it.
+#
+# Note: with udpmux there is a single media UDP port (59000) shared across
+# all WebRTC connections -- unlike coturn's dynamic relay-port range
+# (49160-49200 per session), there's no port-range-per-session complexity
+# to manage here.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: neko-warm-pool
+spec:
+  template:
+    spec:
+      containers:
+        - name: neko
+          env:
+            - name: NEKO_WEBRTC_UDPMUX
+              value: "59000"
+            - name: NEKO_NAT1TO1
+              value: "VM_PUBLIC_IP_PLACEHOLDER"
+            - name: NEKO_WEBRTC_ICELITE
+              value: "true"
+            - name: NEKO_WEBRTC_ICESERVERS_FRONTEND
+              value: "[]"
+            - name: NEKO_WEBRTC_ICESERVERS_BACKEND
+              value: "[]"
+          ports:
+            - containerPort: 59000
+              protocol: UDP
+              name: webrtc-udp

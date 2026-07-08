@@ -1,0 +1,34 @@
+# deploy/overlays/vm/neko-media-service.yaml
+#
+# NodePort Service exposing the WebRTC media UDP-mux port (59000) of the
+# currently *claimed* neko pod, reachable from the Mac at VM_IP:59000.
+#
+# Selector is scoped to `app: neko, pool: claimed` (not `pool: warm`) --
+# the broker's claimer (broker/internal/k8s/claimer.go) flips a warm pod's
+# labels to pool=claimed,session=<id> when a session claims it, so this
+# Service's endpoints only ever include the one pod actively serving a
+# session. This means only a single active session's media is reachable at
+# a time (matching the kind quickstart's "one session at a time" constraint,
+# just for a different underlying reason: kind port-forward there vs. a
+# single-pod selector here).
+#
+# nodePort 30590 matches the containerPort 30590 -> hostPort 59000/UDP
+# mapping in ../../kind-config-vm.yaml, so the VM's kind node forwards
+# 59000/UDP (VM host) -> 30590 (kind node) -> 59000 (neko pod's
+# NEKO_WEBRTC_UDPMUX port, set in neko-vm-media-patch.yaml).
+apiVersion: v1
+kind: Service
+metadata:
+  name: neko-media
+  namespace: zerotrust-rbi
+spec:
+  type: NodePort
+  selector:
+    app: neko
+    pool: claimed
+  ports:
+    - port: 59000
+      targetPort: 59000
+      nodePort: 30590
+      protocol: UDP
+      name: webrtc-udp

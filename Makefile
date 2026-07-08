@@ -35,6 +35,19 @@ deploy-prod: build-broker-image
 	kubectl -n $(NAMESPACE) rollout status deployment/broker --timeout=120s
 	kubectl -n $(NAMESPACE) rollout status deployment/neko-warm-pool --timeout=180s
 
+# Ubuntu VM quickstart (see docs/ubuntu-vm-quickstart.md). Run on the VM,
+# after `make kind-up KIND_CONFIG=deploy/kind-config-vm.yaml` and after
+# replacing VM_PUBLIC_IP_PLACEHOLDER in
+# deploy/overlays/vm/neko-vm-media-patch.yaml with the VM's real IP.
+.PHONY: deploy-vm
+
+deploy-vm: build-broker-image
+	docker pull ghcr.io/m1k1o/neko/chromium:latest
+	kind load docker-image ghcr.io/m1k1o/neko/chromium:latest --name $(CLUSTER_NAME)
+	kubectl apply -k deploy/overlays/vm/
+	kubectl -n $(NAMESPACE) rollout status deployment/broker --timeout=120s
+	kubectl -n $(NAMESPACE) rollout status deployment/neko-warm-pool --timeout=180s
+
 # smoke assumes `make deploy-kind` has already been run against a local kind cluster.
 .PHONY: smoke
 

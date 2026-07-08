@@ -1,0 +1,66 @@
+# deploy/overlays/vm/neko-chromium-configmap.yaml
+#
+# ADDITION BEYOND THE BRIEF (Task 25 post-plan gap): the upstream
+# ghcr.io/m1k1o/neko/chromium image launches the on-screen chromium with no
+# --remote-debugging-port, so there is no way for the broker to drive it to
+# the user's target URL. This ConfigMap reproduces the image's built-in
+# /etc/neko/supervisord/chromium.conf verbatim (both the chromium and
+# openbox program stanzas), adding three flags to the chromium command:
+# --remote-debugging-port=9223, --remote-allow-origins=*, and
+# --proxy-server pointing at the in-cluster forward-proxy.
+#
+# Chromium 146 refuses --remote-debugging-address=0.0.0.0 (binds 127.0.0.1
+# regardless, confirmed live via /proc/net/tcp), so CDP is deliberately left
+# bound to localhost only -- it is never exposed on the pod network. The
+# broker instead execs a localhost curl inside the pod (see
+# broker/internal/browser/navigator.go) via the Kubernetes pods/exec
+# subresource to trigger navigation, so CDP never leaves the pod.
+#
+# --proxy-server: the neko NetworkPolicy (deploy/base/networkpolicy-neko.yaml)
+# denies all egress except DNS and the forward-proxy pod on :8888, so
+# chromium must be told to route all traffic through that proxy or its
+# (denied) direct egress attempts just time out.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: neko-chromium-conf
+  namespace: zerotrust-rbi
+data:
+  chromium.conf: |
+    [program:chromium]
+    environment=HOME="/home/%(ENV_USER)s",USER="%(ENV_USER)s",DISPLAY="%(ENV_DISPLAY)s"
+    command=/usr/bin/chromium
+      --no-sandbox
+      --window-position=0,0
+      --display=%(ENV_DISPLAY)s
+      --user-data-dir=/home/neko/.config/chromium
+      --no-first-run
+      --start-maximized
+      --bwsi
+      --force-dark-mode
+      --disable-file-system
+      --disable-gpu
+      --disable-software-rasterizer
+      --disable-dev-shm-usage
+      --remote-debugging-port=9223
+      --remote-allow-origins=*
+      --proxy-server=http://forward-proxy.zerotrust-rbi.svc.cluster.local:8888
+    stopsignal=INT
+    autorestart=true
+    priority=800
+    user=%(ENV_USER)s
+    stdout_logfile=/var/log/neko/chromium.log
+    stdout_logfile_maxbytes=100MB
+    stdout_logfile_backups=10
+    redirect_stderr=true
+
+    [program:openbox]
+    environment=HOME="/home/%(ENV_USER)s",USER="%(ENV_USER)s",DISPLAY="%(ENV_DISPLAY)s"
+    command=/usr/bin/openbox --config-file /etc/neko/openbox.xml
+    autorestart=true
+    priority=300
+    user=%(ENV_USER)s
+    stdout_logfile=/var/log/neko/openbox.log
+    stdout_logfile_maxbytes=100MB
+    stdout_logfile_backups=10
+    redirect_stderr=true

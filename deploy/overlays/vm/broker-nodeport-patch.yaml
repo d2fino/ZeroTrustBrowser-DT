@@ -1,0 +1,26 @@
+# deploy/overlays/vm/broker-nodeport-patch.yaml
+#
+# Exposes the broker's REST API + WebSocket signaling relay (port 8090) as a
+# NodePort, reachable from the Mac at VM_IP:8090. On kind (Mac dev) this was
+# a `kubectl port-forward`; on the VM there's no equivalent since the Mac is
+# a separate machine on the network -- the Service itself must be reachable
+# on the VM's host network.
+#
+# nodePort 30890 matches the containerPort 30890 -> hostPort 8090 mapping in
+# ../../kind-config-vm.yaml, so the VM's kind node forwards
+# 8090 (VM host) -> 30890 (kind node) -> 8090 (broker Service targetPort).
+#
+# NOTE: plaintext HTTP/WS at this stage (dev secrets, stub OIDC) -- matching
+# the rest of this "prove it works" pass. See docs/ubuntu-vm-quickstart.md's
+# caveats section and README/eks-deploy.md for TLS/real-IdP follow-ups.
+apiVersion: v1
+kind: Service
+metadata:
+  name: broker
+spec:
+  type: NodePort
+  ports:
+    - port: 8090
+      targetPort: 8090
+      nodePort: 30890
+      name: http
