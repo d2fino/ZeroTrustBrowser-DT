@@ -1,0 +1,45 @@
+# coturn TURN server — the WebRTC media relay. Both the host browser and the
+# neko pod connect OUT to coturn, which bridges their media. This is the
+# production-correct media path (and, for local dev on Docker Desktop, the
+# only reliable one: the browser reaches coturn over TCP, which works, while
+# direct UDP to the pod does not).
+#
+# Local dev reaches coturn's TCP control port via `kubectl port-forward
+# svc/turn 3478:3478`; coturn relays to neko over in-cluster UDP.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: coturn
+  namespace: zerotrust-rbi
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: turn}
+  template:
+    metadata:
+      labels: {app: turn}
+    spec:
+      containers:
+        - name: coturn
+          image: coturn/coturn:4.6
+          args:
+            - "-n"                      # no config file
+            - "--lt-cred-mech"          # long-term credentials
+            - "--realm=rbi"
+            - "--user=neko:nekopass"    # static TURN credential (dev)
+            - "--listening-port=3478"
+            - "--min-port=49160"
+            - "--max-port=49200"
+            - "--no-tls"
+            - "--no-dtls"
+            - "--no-cli"
+            # Advertise the address the *browser* reaches coturn on (via the
+            # local port-forward). Relay allocations are tunneled over the
+            # browser's TCP control connection, so this is what the browser uses.
+            - "--external-ip=127.0.0.1"
+          ports:
+            - {containerPort: 3478, protocol: TCP, name: turn-tcp}
+            - {containerPort: 3478, protocol: UDP, name: turn-udp}
+          resources:
+            requests: {cpu: "50m", memory: "64Mi"}
+            limits: {cpu: "500m", memory: "256Mi"}

@@ -33,6 +33,20 @@ spec:
                 secretKeyRef: {name: neko-credentials, key: user-password}
             - name: NEKO_DESKTOP_SCREEN
               value: "1920x1080@30"
+            # --- WebRTC media relayed through the coturn TURN server (see
+            # deploy/base/coturn.yaml). Both the browser and this pod connect
+            # OUT to coturn, which bridges the media — the production-correct
+            # path, and the only reliable one on Docker Desktop (the browser
+            # reaches coturn over TCP). The FRONTEND iceservers are what neko
+            # advertises to the browser (coturn as the browser reaches it, via
+            # the local `kubectl port-forward svc/turn 3478:3478`); the BACKEND
+            # is coturn as this pod reaches it in-cluster.
+            - name: NEKO_WEBRTC_ICESERVERS_FRONTEND
+              value: '[{"urls":["turn:127.0.0.1:3478?transport=tcp"],"username":"neko","credential":"nekopass"}]'
+            - name: NEKO_WEBRTC_ICESERVERS_BACKEND
+              value: '[{"urls":["turn:turn.zerotrust-rbi.svc.cluster.local:3478?transport=tcp"],"username":"neko","credential":"nekopass"}]'
+            - name: NEKO_WEBRTC_ICELITE
+              value: "false"
           resources:
             requests: {cpu: "500m", memory: "1Gi"}
             limits: {cpu: "2", memory: "2Gi"}

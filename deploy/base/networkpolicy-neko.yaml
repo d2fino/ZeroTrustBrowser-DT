@@ -39,3 +39,13 @@ spec:
       ports:
         - port: 8888
           protocol: TCP
+    # WebRTC media relay: neko streams its media out to the coturn TURN server,
+    # which bridges it to the browser. Scoped to the coturn pod only.
+    - to:
+        - podSelector:
+            matchLabels: {app: turn}
+      ports:
+        - port: 3478
+          protocol: TCP
+        - port: 3478
+          protocol: UDP

@@ -4,6 +4,7 @@ namespace: zerotrust-rbi
 resources:
   - neko-credentials-secret.yaml
   - neko-warm-pool-deployment.yaml
+  - coturn.yaml
   - broker-serviceaccount.yaml
   - broker-rbac.yaml
   - broker-deployment.yaml
