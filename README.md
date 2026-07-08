@@ -12,10 +12,13 @@ This repository is a working reference implementation of that model: a Go
 manifests for a hardened Kubernetes deployment. The isolated browser is
 [m1k1o/neko](https://github.com/m1k1o/neko) (a WebRTC-streamed Chromium).
 
-> **Status:** the control plane is built, reviewed, and verified live
-> end-to-end against a local `kind` cluster. The media plane (actual video
-> pixels) requires a TURN server that local `kind` can't provide out of the
-> box — see [Limitations](#limitations--known-follow-ups).
+> **Status:** working end-to-end and verified live against a local `kind`
+> cluster — including the video: navigating to a policy-matched site renders
+> the isolated remote browser's screen (e.g. the live BBC homepage) streamed
+> over WebRTC into the extension, with mouse/keyboard forwarded back. Media is
+> relayed through a coturn TURN server (see
+> [Running the live demo](#running-the-live-demo) and
+> [Limitations](#limitations--known-follow-ups)).
 
 ---
 
@@ -273,6 +276,29 @@ Then load the extension in Chrome:
 See `docs/extension-manual-smoke-test.md` for the full manual procedure and
 `docs/neko-protocol.md` for the verified neko protocol details.
 
+## Running the live demo
+
+To actually *see* the isolated browser render (video + input), the WebRTC
+media has to reach your browser. Locally that goes through the in-cluster
+coturn TURN server: your browser reaches coturn over TCP (via a port-forward),
+and coturn relays to the neko pod over in-cluster UDP. After
+`make kind-up && make deploy-kind && make build-extension`:
+
+```bash
+# 1. Broker API + signaling relay
+kubectl -n zerotrust-rbi port-forward svc/broker 8090:8090 &
+# 2. WebRTC media relay (coturn) — the browser reaches it at 127.0.0.1:3478
+kubectl -n zerotrust-rbi port-forward svc/turn 3478:3478 &
+```
+
+Then in Chrome: load `extension/dist/` unpacked, add a domain (e.g.
+`bbc.co.uk`) on the options page, and navigate to it. The tab redirects to the
+isolated client page, the broker claims a pod and drives its Chromium to the
+site, and the remote screen streams in over WebRTC — you can click and type
+into it. (One active session at a time in local dev; the coturn `turn` Service
+and neko's ICE config are wired in `deploy/base/coturn.yaml` and
+`deploy/base/neko-warm-pool-deployment.yaml`.)
+
 ## Development & testing
 
 ```bash
@@ -294,15 +320,17 @@ claimed pod.
 
 ## Limitations & known follow-ups
 
-**Local video streaming needs a TURN server.** `make smoke` and the manual
-procedure verify the full control plane, but rendering the actual WebRTC
-**video** in a browser requires a TURN server (coturn) reachable by both the
-host browser and the neko pod. This repo provisions the *traffic path* for
-that — an Ingress for the broker API and a `turn` `LoadBalancer` Service —
-but intentionally does not deploy coturn, and `kind` doesn't expose the
-ingress-nginx hostPorts. Live video therefore needs a real coturn deployment
-plus a reachable ingress; it isn't exercisable on local `kind` out of the
-box. This is an infrastructure boundary, not a code gap.
+**WebRTC media requires a TURN relay (works locally via coturn).** Video is
+relayed through the in-cluster coturn TURN server (`deploy/base/coturn.yaml`):
+both the browser and the neko pod connect *out* to coturn, which bridges the
+media. Locally the browser reaches coturn over **TCP** (`kubectl port-forward
+svc/turn 3478:3478`), because Docker Desktop's userspace networking on macOS
+does not carry WebRTC media over **UDP** (its NAT doesn't preserve the
+symmetric mapping ICE needs) and `kubectl port-forward` can't carry WebRTC
+over TCP directly either — TURN-over-TCP is the reliable path. In production
+you'd instead expose coturn on a routable address (public IP / LoadBalancer)
+so browsers reach it directly. This is an infrastructure detail of the media
+plane, not a code gap.
 
 **Browser internet egress.** The isolated browser reaches the internet only
 through the in-cluster `forward-proxy` (the NetworkPolicy default-denies
