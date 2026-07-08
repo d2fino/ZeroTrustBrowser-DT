@@ -50,7 +50,7 @@ func main() {
 
 	router := chi.NewRouter()
 	router.Mount("/", api.NewRouter(mgr, authr, authr))
-	router.With(auth.Middleware(authr)).Get(
+	router.With(auth.WSMiddleware(authr)).Get(
 		"/ws/signal/{id}", signaling.RelayHandler(mgr, cfg.NekoHTTPPort, passwordReader),
 	)
 

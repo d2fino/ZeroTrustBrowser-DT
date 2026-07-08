@@ -21,8 +21,23 @@ export class NekoClient {
   // buttonpress/keypress can embed ControlPos (x,y) per docs/neko-protocol.md.
   private lastX = 0;
   private lastY = 0;
+  // ICE can fail transiently (e.g. the media path isn't ready at the exact
+  // moment WebRTC does its connectivity checks — TCP ICE candidates make few
+  // attempts and don't keep retrying). Re-request the offer a few times on
+  // failure so the connection recovers once the path is up.
+  private signalRetries = 0;
+  private readonly maxSignalRetries = 5;
 
   constructor(private transport: Transport) {}
+
+  private requestSignaling(): void {
+    this.transport.send(
+      JSON.stringify({
+        event: "signal/request",
+        payload: { video: {}, audio: {}, auto: true },
+      })
+    );
+  }
 
   attachVideo(el: HTMLVideoElement): void {
     this.videoEl = el;
@@ -39,12 +54,7 @@ export class NekoClient {
         // signal/request once connected — system/init is the first event
         // the server sends unconditionally on connect, making it a natural
         // trigger point.
-        this.transport.send(
-          JSON.stringify({
-            event: "signal/request",
-            payload: { video: {}, audio: {}, auto: true },
-          })
-        );
+        this.requestSignaling();
         // The server has settings.implicit_hosting: false, so a client must
         // send control/request (no payload) once to become the control host
         // before any control/* input event (move/buttonpress/keypress) has
@@ -65,11 +75,34 @@ export class NekoClient {
   }
 
   private async handleOffer(payload: { sdp: string; iceservers: RTCIceServer[] }): Promise<void> {
+    // Tear down any prior peer before renegotiating (e.g. on ICE-failure retry)
+    // so handlers and connections don't accumulate.
+    if (this.pc) {
+      this.pc.onicecandidate = null;
+      this.pc.oniceconnectionstatechange = null;
+      this.pc.ontrack = null;
+      this.pc.close();
+    }
     this.pc = new RTCPeerConnection({ iceServers: payload.iceservers ?? [] });
 
     this.pc.ontrack = (ev) => {
       if (this.videoEl && ev.streams[0]) {
         this.videoEl.srcObject = ev.streams[0];
+      }
+    };
+
+    this.pc.oniceconnectionstatechange = () => {
+      const state = this.pc?.iceConnectionState;
+      if (state === "connected" || state === "completed") {
+        this.signalRetries = 0; // success — reset the retry budget
+      } else if (
+        (state === "failed" || state === "disconnected") &&
+        this.signalRetries < this.maxSignalRetries
+      ) {
+        // Media path may not have been ready when ICE first ran; re-request the
+        // offer to retry once it is. Small delay to let the path come up.
+        this.signalRetries += 1;
+        setTimeout(() => this.requestSignaling(), 1000);
       }
     };
 

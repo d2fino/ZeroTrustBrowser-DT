@@ -40,7 +40,15 @@ async function main() {
   }
   const session = (await sessionResp.json()) as { id: string; wsPath: string; expiresAt: string };
 
-  const wsURL = BROKER_BASE_URL.replace(/^http/, "ws") + session.wsPath;
+  // Browsers can't set an Authorization header on a WebSocket handshake, so the
+  // signaling JWT is passed as a query parameter (the broker's WSMiddleware
+  // reads it from there).
+  const wsToken = await getOrRefreshToken(BROKER_BASE_URL, "extension-user");
+  const wsURL =
+    BROKER_BASE_URL.replace(/^http/, "ws") +
+    session.wsPath +
+    "?token=" +
+    encodeURIComponent(wsToken);
   const socket = new WebSocket(wsURL);
 
   const client = new NekoClient({ send: (msg) => socket.send(msg) });
