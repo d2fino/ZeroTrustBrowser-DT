@@ -1,0 +1,77 @@
+# deploy/overlays/eks/kustomization.yaml
+#
+# EKS overlay: "prove it works" pass — same pod-level hardening as
+# overlays/kind and overlays/prod (non-root, readOnlyRootFilesystem, seccomp
+# RuntimeDefault, dropped caps, emptyDir profile/tmp/run/varlog storage,
+# corrected supervisord.conf + chromium.conf), but deliberately NO gVisor
+# runtimeClass — EKS has no managed gVisor runtime, so overlays/prod's
+# gvisor-runtimeclass.yaml is intentionally not referenced here. All other
+# hardening (NetworkPolicy, RBAC, TTL reaper, non-root/RO-rootfs/seccomp/
+# dropped-caps) is inherited unchanged from ../../base.
+#
+# Deploy-time placeholders that MUST be replaced before/at deploy (see
+# docs/eks-deploy.md):
+#   - the broker image (below) — ACCOUNT/REGION placeholders in the ECR
+#     repo, and TAG — via `kustomize edit set image` or the sed in the
+#     runbook.
+#   - TURN_PUBLIC_ADDR in coturn-eks-patch.yaml and neko-eks-patch.yaml —
+#     the coturn public address, not known until after first deploy.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+  - neko-supervisord-configmap.yaml
+  - neko-chromium-configmap.yaml
+
+images:
+  # Placeholder — replace via:
+  #   cd deploy/overlays/eks && kustomize edit set image \
+  #     zerotrust-rbi/broker:dev=<ACCOUNT>.dkr.ecr.<REGION>.amazonaws.com/zerotrust-rbi-broker:latest
+  # (docs/eks-deploy.md Step 1). neko/coturn/tinyproxy/kubectl images are
+  # pulled from public registries unchanged — no ECR needed for those.
+  - name: zerotrust-rbi/broker:dev
+    newName: <ACCOUNT>.dkr.ecr.<REGION>.amazonaws.com/zerotrust-rbi-broker
+    newTag: latest
+
+patches:
+  # Container-level pod hardening (no gVisor) — same model as overlays/prod
+  # minus runtimeClassName.
+  - path: neko-hardening-patch.yaml
+    target:
+      kind: Deployment
+      name: neko-warm-pool
+  # ADDITION BEYOND THE BRIEF (inherited from overlays/kind /
+  # overlays/prod): without this, the patch above alone leaves neko-warm-pool
+  # in CrashLoopBackOff (supervisord user=root / socket chown / missing
+  # writable paths under readOnlyRootFilesystem). See
+  # neko-hardening-patch-extra.yaml and task-20-report.md.
+  - path: neko-hardening-patch-extra.yaml
+    target:
+      kind: Deployment
+      name: neko-warm-pool
+  # Deploy-time placeholder patch — see neko-eks-patch.yaml header. Replaces
+  # only the FRONTEND iceserver env var; BACKEND stays the in-cluster
+  # Service DNS from base, unchanged.
+  - path: neko-eks-patch.yaml
+    target:
+      kind: Deployment
+      name: neko-warm-pool
+  # Broker public exposure: NLB Service so the extension (off-cluster) can
+  # reach the broker's REST API + signaling WSS.
+  - path: broker-service-patch.yaml
+    target:
+      kind: Service
+      name: broker
+  # coturn public exposure: NLB Service for the TURN control port. See
+  # turn-service-patch.yaml header for the relay-port-range caveat — the
+  # runbook's recommended primary path is hostNetwork on a public-subnet
+  # node instead.
+  - path: turn-service-patch.yaml
+    target:
+      kind: Service
+      name: turn
+  # Deploy-time placeholder patch — see coturn-eks-patch.yaml header.
+  - path: coturn-eks-patch.yaml
+    target:
+      kind: Deployment
+      name: coturn

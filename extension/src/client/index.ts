@@ -1,7 +1,12 @@
 import { getOrRefreshToken, clearToken } from "../shared/jwt";
 import { NekoClient } from "./neko-client";
 
-const BROKER_BASE_URL = "http://localhost:8090"; // overridden per-environment at build time in a later hardening pass
+// Baked in at build time by esbuild's `define` (see esbuild.config.mjs) from
+// the BROKER_BASE_URL env var, e.g. `BROKER_BASE_URL=https://broker.example.test
+// npm run build`. Defaults to http://localhost:8090 when unset, matching the
+// kind quickstart (kubectl port-forward svc/broker 8090:8090).
+declare const __BROKER_BASE_URL__: string;
+const BROKER_BASE_URL = __BROKER_BASE_URL__;
 
 async function createSession(token: string, target: string): Promise<Response> {
   return fetch(`${BROKER_BASE_URL}/sessions`, {

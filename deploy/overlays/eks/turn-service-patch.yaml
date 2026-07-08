@@ -1,0 +1,25 @@
+# deploy/overlays/eks/turn-service-patch.yaml
+#
+# The base `turn` Service (deploy/base/turn-service.yaml) is already
+# `type: LoadBalancer` — this patch only adds the AWS NLB annotations so it
+# provisions as a real internet-facing address instead of falling back to a
+# generic/default LB. Same annotation set as the broker Service; same AWS
+# Load Balancer Controller prerequisite.
+#
+# IMPORTANT — this alone does not make coturn work reliably on EKS. An NLB
+# only forwards the ports it's told about (3478 here); it does NOT solve
+# coturn's dynamic relay-port range (--min-port/--max-port, 49160-49200 —
+# see deploy/base/coturn.yaml), because those ports are allocated
+# per-session and an NLB listener set is static. Fanning out ~40 NLB
+# listeners is possible but brittle. docs/eks-deploy.md documents the
+# recommended alternative (coturn with hostNetwork: true on a public-subnet
+# node) as the primary path, and this NLB patch as a documented fallback —
+# flagged as the part of this deployment most likely to need live iteration.
+apiVersion: v1
+kind: Service
+metadata:
+  name: turn
+  annotations:
+    service.beta.kubernetes.io/aws-load-balancer-type: external
+    service.beta.kubernetes.io/aws-load-balancer-nlb-target-type: ip
+    service.beta.kubernetes.io/aws-load-balancer-scheme: internet-facing

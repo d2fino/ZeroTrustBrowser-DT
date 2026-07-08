@@ -1,0 +1,29 @@
+# deploy/overlays/eks/neko-eks-patch.yaml
+#
+# On EKS, the coturn TURN server is reachable from the public internet (see
+# turn-service-patch.yaml — the `turn` Service becomes an internet-facing AWS
+# NLB), not via `kubectl port-forward` as on kind. That means the FRONTEND
+# iceserver (what neko advertises to the *browser*) must be the coturn
+# public address, while the BACKEND iceserver (pod -> coturn, in-cluster)
+# stays the in-cluster Service DNS name unchanged from base.
+#
+# The public address isn't known until after the `turn` Service is created
+# (AWS assigns the NLB hostname/IP at that point) — a chicken-and-egg with
+# a static manifest. TURN_PUBLIC_ADDR below is a literal placeholder that
+# the runbook (docs/eks-deploy.md, Step 2) replaces with a `sed`/`kubectl set
+# env` once the real address is known, then restarts this Deployment.
+#
+# Also see deploy/base/coturn.yaml: coturn's own --external-ip flag needs
+# the same public address and is patched the same way, at the same step.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: neko-warm-pool
+spec:
+  template:
+    spec:
+      containers:
+        - name: neko
+          env:
+            - name: NEKO_WEBRTC_ICESERVERS_FRONTEND
+              value: '[{"urls":["turn:TURN_PUBLIC_ADDR:3478?transport=tcp"],"username":"neko","credential":"nekopass"}]'

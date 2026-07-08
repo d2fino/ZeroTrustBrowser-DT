@@ -1,0 +1,42 @@
+# deploy/overlays/eks/neko-hardening-patch.yaml
+#
+# Same container-level hardening as deploy/overlays/kind (runAsNonRoot,
+# runAsUser 1000, readOnlyRootFilesystem, seccompProfile RuntimeDefault, all
+# capabilities dropped, emptyDir profile/tmp storage) — deliberately WITHOUT
+# a gVisor runtimeClassName. EKS has no managed gVisor runtime (unlike a
+# self-built kind/prod node image with runsc installed), so requiring
+# runtimeClassName: gvisor here would leave every neko pod stuck in
+# Pending/CreateContainerError with no way to satisfy it. This is what makes
+# this overlay EKS-appropriate rather than a copy of overlays/prod: same
+# pod-level hardening, no gVisor dependency. See neko-hardening-patch-extra.yaml
+# for the supervisord/emptyDir fixes required to make this patch not
+# CrashLoopBackOff (identical to kind and prod).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: neko-warm-pool
+spec:
+  template:
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: neko
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: profile
+              mountPath: /home/neko
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: profile
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}

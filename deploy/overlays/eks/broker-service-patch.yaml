@@ -1,0 +1,30 @@
+# deploy/overlays/eks/broker-service-patch.yaml
+#
+# Exposes the broker's REST API + WebSocket signaling relay (port 8090) on a
+# public AWS Network Load Balancer, so the extension's client page (running
+# on a user's real machine, off-cluster) can reach it. On kind this was a
+# `kubectl port-forward`; on EKS there's no equivalent, so the Service itself
+# must be internet-facing.
+#
+# `aws-load-balancer-type: external` + the NLB target-type/scheme annotations
+# require the AWS Load Balancer Controller to be installed in the cluster
+# (a prerequisite noted in docs/eks-deploy.md) — without it these annotations
+# are inert and the Service falls back to the default in-tree ELB provisioner.
+#
+# NOTE: this is plaintext HTTP/WS at this stage (dev secrets, stub OIDC —
+# matching the rest of this "prove it works" pass). Terminating TLS via ACM
+# on the NLB (https/wss) is called out as a follow-up in the runbook.
+apiVersion: v1
+kind: Service
+metadata:
+  name: broker
+  annotations:
+    service.beta.kubernetes.io/aws-load-balancer-type: external
+    service.beta.kubernetes.io/aws-load-balancer-nlb-target-type: ip
+    service.beta.kubernetes.io/aws-load-balancer-scheme: internet-facing
+spec:
+  type: LoadBalancer
+  ports:
+    - port: 8090
+      targetPort: 8090
+      name: http

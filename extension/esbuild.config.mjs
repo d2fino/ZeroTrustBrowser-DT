@@ -15,6 +15,13 @@ await build({
   format: "esm",
   target: "chrome120",
   sourcemap: true,
+  define: {
+    // Baked in at build time so the extension can point at a per-environment
+    // broker (kind port-forward vs. an EKS LoadBalancer) without a runtime
+    // config fetch. Defaults to localhost so `make build-extension` with no
+    // env var set stays backwards-compatible with the kind quickstart.
+    __BROKER_BASE_URL__: JSON.stringify(process.env.BROKER_BASE_URL || "http://localhost:8090"),
+  },
 });
 
 cpSync("manifest.json", "dist/manifest.json");

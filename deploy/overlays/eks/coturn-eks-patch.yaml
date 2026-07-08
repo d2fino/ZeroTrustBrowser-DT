@@ -1,0 +1,32 @@
+# deploy/overlays/eks/coturn-eks-patch.yaml
+#
+# coturn's --external-ip must be the address the *browser* uses to reach it
+# (see deploy/base/coturn.yaml, which hardcodes 127.0.0.1 for the kind
+# port-forward path) — on EKS that's coturn's public address. That address
+# isn't known until the `turn` Service/node is provisioned, so
+# TURN_PUBLIC_ADDR here is a literal placeholder the runbook
+# (docs/eks-deploy.md, Step 2) replaces once the real address is known, then
+# restarts this Deployment. See docs/eks-deploy.md for the recommended
+# hostNetwork-on-a-public-subnet-node recipe (preferred over relying solely
+# on the turn-service-patch.yaml NLB, which can't carry the relay port range).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: coturn
+spec:
+  template:
+    spec:
+      containers:
+        - name: coturn
+          args:
+            - "-n"
+            - "--lt-cred-mech"
+            - "--realm=rbi"
+            - "--user=neko:nekopass"
+            - "--listening-port=3478"
+            - "--min-port=49160"
+            - "--max-port=49200"
+            - "--no-tls"
+            - "--no-dtls"
+            - "--no-cli"
+            - "--external-ip=TURN_PUBLIC_ADDR"
